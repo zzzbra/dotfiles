@@ -1,0 +1,47 @@
+#!/bin/zsh
+# texts-ingest: add book files (including Kobo .acsm tickets) to the Mac's
+# Calibre Inbox library. ACSM Input turns a ticket into the book; DeDRM removes
+# the Adobe DRM. Then it checks each new EPUB for leftover DRM.
+#
+#   texts-ingest ~/Downloads/URLLink*.acsm
+#   texts-ingest some-book.epub another.pdf
+#
+# Calibre (the app) must be closed: calibredb can't write to a library the app
+# has open.
+set -euo pipefail
+source "${0:A:h}/config"
+cdb=("$CALIBRE_BIN/calibredb" --library-path "$TEXTS_INBOX")
+
+if (( $# == 0 )); then
+  print -u2 "usage: texts-ingest <file>...   (.acsm, .epub, .pdf, .cbz, ...)"
+  exit 2
+fi
+
+failed=0
+for f in "$@"; do
+  if [[ ! -f "$f" ]]; then print -u2 "MISSING  $f"; failed=1; continue; fi
+  out="$("${cdb[@]}" add "$f" 2>&1)" || true
+  if [[ "$out" =~ 'Added book ids: ([0-9, ]+)' ]]; then
+    id="${match[1]// /}"
+    print "ADDED    #$id  ${f:t}"
+    # Leftover DRM check on any EPUB the import produced.
+    for p in "$TEXTS_INBOX"/*/*"($id)"/*.epub(N); do
+      if unzip -l "$p" 2>/dev/null | grep -qE 'META-INF/(encryption|rights)\.xml'; then
+        print -u2 "  WARNING: ${p:t} still has DRM files (encryption.xml / rights.xml)."
+        failed=1
+      fi
+    done
+    [[ "${f:e:l}" == acsm ]] && mv -n "$f" "${f:h}/${f:t:r}.ingested.acsm"
+  elif [[ "$out" == *"already exist"* ]]; then
+    print "SKIPPED  ${f:t}  (already in the Inbox)"
+  else
+    print -u2 "FAILED   ${f:t}"
+    print -u2 "${out//$'\n'/$'\n'  }"
+    failed=1
+  fi
+done
+
+print
+print "Inbox now holds:"
+"${cdb[@]}" list --fields title,authors --line-width 120 || true
+exit $failed

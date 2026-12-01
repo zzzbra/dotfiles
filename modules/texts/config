@@ -1,0 +1,16 @@
+# Settings for the texts module (sourced by its commands). No secrets here:
+# the server password lives in the macOS Keychain (see README).
+
+# calibre-server on super-good (Container Manager project "calibre-server").
+TEXTS_SERVER="http://super-good:8081"
+TEXTS_USER="zzzbra"
+TEXTS_KEYCHAIN_SERVICE="calibre-nas"
+
+# Library ids on the server (folder names under /volume1/Texts on the NAS).
+TEXTS_BOOKS="Books"
+TEXTS_SCRIPTS="Scripts"
+
+# The Mac's one local Calibre library: a pass-through for new purchases.
+TEXTS_INBOX="$HOME/Calibre Inbox"
+
+CALIBRE_BIN="/Applications/calibre.app/Contents/MacOS"
