@@ -1,0 +1,74 @@
+#!/bin/zsh
+# texts-push: move every book in the Mac's Calibre Inbox to a library on the NAS.
+#
+#   texts-push              # to Books
+#   texts-push --scripts    # to Scripts
+#   texts-push --dry-run    # show what would be sent
+#
+# For each Inbox book: write its Inbox metadata (title, authors, series, tags,
+# cover...) into the files, add the first file to the NAS library and attach
+# the other formats, check it arrived, then remove it from the Inbox (Calibre's
+# own trash, so it is recoverable). Books whose title already exists on the NAS
+# are skipped and left in the Inbox.
+#
+# Calibre (the app) must be closed.
+set -euo pipefail
+source "${0:A:h}/config"
+cdb_nas="${0:A:h}/cdb-nas"
+inbox=("$CALIBRE_BIN/calibredb" --library-path "$TEXTS_INBOX")
+
+lib="$TEXTS_BOOKS"; dry=0
+for a in "$@"; do
+  case "$a" in
+    --scripts) lib="$TEXTS_SCRIPTS" ;;
+    --books)   lib="$TEXTS_BOOKS" ;;
+    --dry-run) dry=1 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    *) print -u2 "unknown option: $a"; exit 2 ;;
+  esac
+done
+
+# id<TAB>title<TAB>path1<TAB>path2...   (EPUB first, then the rest)
+rows="$("${inbox[@]}" list --fields title,formats --for-machine | python3 -c '
+import json, sys
+order = {"epub": 0, "kepub": 1, "pdf": 2, "cbz": 3}
+for b in json.load(sys.stdin):
+    fmts = sorted(b.get("formats") or [], key=lambda p: order.get(p.rsplit(".", 1)[-1].lower(), 9))
+    print("\t".join([str(b["id"]), b["title"], *fmts]))
+')"
+
+if [[ -z "$rows" ]]; then print "Inbox is empty. Nothing to push."; exit 0; fi
+print "Pushing to NAS library: $lib"
+(( dry )) && print "(dry run: nothing will change)"
+
+failed=0
+while IFS=$'\t' read -r id title paths; do
+  files=("${(@s:\t:)paths}")
+  if [[ -z "${files[1]:-}" ]]; then
+    print -u2 "SKIP     #$id $title: no book file attached"; failed=1; continue
+  fi
+  if (( dry )); then print "WOULD    #$id $title  (${(j:, :)${files[@]:e}})"; continue; fi
+
+  "${inbox[@]}" embed_metadata "$id" >/dev/null
+  out="$("$cdb_nas" "$lib" add "${files[1]}" 2>&1)" || true
+  if [[ "$out" =~ 'Added book ids: ([0-9]+)' ]]; then
+    nid="${match[1]}"
+  elif [[ "$out" == *"already exist"* ]]; then
+    print -u2 "DUPLICATE #$id $title: a book with this title is already on the NAS; left in the Inbox"
+    failed=1; continue
+  else
+    print -u2 "FAILED   #$id $title"; print -u2 "  $out"; failed=1; continue
+  fi
+  for f in "${files[@]:1}"; do "$cdb_nas" "$lib" add_format "$nid" "$f" >/dev/null; done
+
+  nfmt="$("$cdb_nas" "$lib" list --search "id:$nid" --fields formats --for-machine 2>/dev/null \
+          | python3 -c 'import json,sys; b=json.load(sys.stdin); print(len(b[0].get("formats") or []) if b else 0)' 2>/dev/null || print 0)"
+  if (( nfmt == ${#files} )); then
+    "${inbox[@]}" remove "$id" >/dev/null
+    print "PUSHED   #$id -> $lib #$nid  $title"
+  else
+    print -u2 "UNVERIFIED #$id $title: added as $lib #$nid but the check failed; left in the Inbox"
+    failed=1
+  fi
+done <<< "$rows"
+exit $failed

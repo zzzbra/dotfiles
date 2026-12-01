@@ -1,0 +1,30 @@
+#!/bin/zsh
+# cdb-nas: run calibredb against a library on the NAS calibre-server.
+#
+#   cdb-nas <Books|Scripts> <calibredb command> [args...]
+#   cdb-nas Books list --fields title --limit 5
+#   cdb-nas Scripts search 'author:"Paul Thomas Anderson"'
+#
+# The password is read from the Keychain item named in config and handed to
+# calibredb as a pipe "file", so it never shows up in the process list.
+set -euo pipefail
+source "${0:A:h}/config"
+
+if (( $# < 2 )); then
+  print -u2 "usage: cdb-nas <$TEXTS_BOOKS|$TEXTS_SCRIPTS> <calibredb command> [args...]"
+  exit 2
+fi
+lib="$1"; shift
+
+if ! pw="$(security find-generic-password -a "$TEXTS_USER" -s "$TEXTS_KEYCHAIN_SERVICE" -w 2>/dev/null)"; then
+  print -u2 "No Keychain item '$TEXTS_KEYCHAIN_SERVICE' for $TEXTS_USER. Create it once with:"
+  print -u2 "  security add-generic-password -a $TEXTS_USER -s $TEXTS_KEYCHAIN_SERVICE -w"
+  exit 1
+fi
+
+run() {
+  local pwfile="$1"; shift
+  "$CALIBRE_BIN/calibredb" --with-library "$TEXTS_SERVER/#$lib" \
+    --username "$TEXTS_USER" --password "<f:$pwfile>" "$@"
+}
+run <(print -r -- "$pw") "$@"

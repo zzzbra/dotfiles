@@ -15,3 +15,4 @@ module completely.
 | Module | What |
 |---|---|
 | `spotlight-exclude/` | Keeps `node_modules`, `.venv` and Rust `target/` out of Spotlight |
+| `texts/` | Kobo/ebook ingest into the Mac Inbox and push to the NAS Texts libraries (`texts-ingest`, `texts-push`, `cdb-nas`) |
