@@ -3,7 +3,5 @@
 # the repo root is for every machine; this one is for things that belong to
 # this machine alone, like an app holding a library that lives here.
 
-cask "calibre"   # e-book library + reader; its library lives on this Mac (2026-11-16)
-cask "kobo"      # Kobo store + desktop reader. Intel-only (runs under Rosetta).
-                 # REMOVE with the next macOS (28): Rosetta goes, and this app stops opening.
+cask "calibre"   # e-book reader + the Inbox library for new purchases; libraries live on the NAS (modules/texts)
 cask "thorium"   # open-source EPUB/PDF/comics reader; on trial as Calibre's external reader (2026-11-16)
